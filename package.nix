@@ -22,12 +22,12 @@
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "lumo";
-  version = "0.5.10";
+  version = "0.5.11";
   strictDeps = true;
 
   src = fetchurl {
     url = "https://proton.me/download/lumo/linux/${finalAttrs.version}/Lumo_${finalAttrs.version}_amd64.deb";
-    hash = "sha256-6uYVEdwpii2c6zYRF5o3lUlqYtape1hwox1pUBFgYmI=";
+    hash = "sha256-BuH2+BFeqI1419UZwTr3/apKb4fZfq++jGeBoUmgG+A=";
   };
 
   nativeBuildInputs = [
