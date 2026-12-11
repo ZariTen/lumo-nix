@@ -21,6 +21,10 @@ Pass `inputs` to your modules with `specialArgs = { inherit inputs; };`, then ad
 }
 ```
 
+For Lumo Code, use `inputs.lumo-nix.packages.${pkgs.stdenv.hostPlatform.system}.lumo-code`
+instead, or include both packages on x86_64 Linux. When both are installed in the
+same package environment, use `lumo` for Code and `lumo-desktop` for the desktop app.
+
 Rebuild your NixOS configuration as usual.
 
 ## Home Manager
@@ -28,7 +32,7 @@ Rebuild your NixOS configuration as usual.
 Use the same input, pass `inputs` through `extraSpecialArgs`, and use
 `home.packages` instead of `environment.systemPackages` in the example above.
 
-For browser sign-in, also add:
+For desktop browser sign-in, also add:
 
 ```nix
 xdg.mimeApps = {
@@ -49,6 +53,6 @@ nix flake update lumo-nix
 
 - **Sign-in does not return to Lumo:** install the app first and register the handler shown in the [README](../README.md).
 - **Credentials do not save:** unlock GNOME Keyring or KDE Wallet. On NixOS, GNOME Keyring can be enabled with `services.gnome.gnome-keyring.enable = true;`.
-- **Blank window:** try `WEBKIT_DISABLE_COMPOSITING_MODE=1 lumo`.
+- **Blank window:** try `WEBKIT_DISABLE_COMPOSITING_MODE=1 lumo-desktop`.
 
 For repository updates, see [maintenance](maintenance.md).

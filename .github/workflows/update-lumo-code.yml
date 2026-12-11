@@ -1,0 +1,108 @@
+name: Update Lumo Code
+
+on:
+  schedule:
+    - cron: '43 9 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/update-lumo-code.yml
+      - scripts/update-lumo-code.mjs
+      - tests/update-lumo-code.test.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-lumo-code
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      changed: ${{ steps.update.outputs.changed }}
+      version: ${{ steps.update.outputs.version }}
+      package: ${{ steps.package.outputs.encoded }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - name: Test updater
+        run: nix build .#checks.x86_64-linux.updater-code --print-build-logs
+      - name: Verify Proton release manifest and Linux archives
+        id: update
+        run: nix shell --inputs-from . nixpkgs#nodejs --command node scripts/update-lumo-code.mjs
+      - name: Export the exact updated package file
+        id: package
+        if: steps.update.outputs.changed == 'true'
+        run: printf 'encoded=%s\n' "$(base64 -w0 code.nix)" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: prepare
+    if: needs.prepare.outputs.changed == 'true'
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - name: Build and smoke-test the pinned release
+        env:
+          PACKAGE: ${{ needs.prepare.outputs.package }}
+        run: |
+          test -n "$PACKAGE"
+          printf '%s' "$PACKAGE" | base64 --decode > code.nix
+          nix flake check --print-build-logs
+
+  publish:
+    needs: [prepare, verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Apply the tested package file
+        env:
+          PACKAGE: ${{ needs.prepare.outputs.package }}
+          TESTED_REVISION: ${{ github.sha }}
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$TESTED_REVISION" ]; then
+            echo 'main changed during verification; rerun against the new revision.' >&2
+            exit 1
+          fi
+          test -n "$PACKAGE"
+          printf '%s' "$PACKAGE" | base64 --decode > code.nix
+      - name: Open or refresh the update pull request
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
+        with:
+          token: ${{ github.token }}
+          base: main
+          branch: bot/update-lumo-code
+          delete-branch: true
+          add-paths: code.nix
+          author: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
+          committer: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
+          commit-message: 'chore: update Lumo Code to ${{ needs.prepare.outputs.version }}'
+          title: 'chore: update Lumo Code to ${{ needs.prepare.outputs.version }}'
+          body: |
+            Proton published a new stable Lumo Code release. The updater verified the
+            signed manifest and both Linux archive hashes, then passed `nix flake check`
+            on x86_64 and ARM64 runners.
+
+            Only `code.nix` is changed. Review and merge to publish; this workflow does not auto-merge.

@@ -1,44 +1,66 @@
 {
-  description = "Lumo desktop for NixOS — repackaged from Proton's official Debian release";
+  description = "Lumo Desktop and Lumo Code for NixOS, packaged from official Proton releases";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
   outputs =
-    { nixpkgs, ... }:
+    { self, nixpkgs, ... }:
     let
-      system = "x86_64-linux";
-      pkgs = import nixpkgs {
-        inherit system;
+      inherit (nixpkgs) lib;
+      desktopSystem = "x86_64-linux";
+      codeSystems = [
+        "x86_64-linux"
+        "aarch64-linux"
+      ];
+      desktopPkgs = import nixpkgs {
+        system = desktopSystem;
         # Permission applies only to this binary, not all unfree software.
-        config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "lumo";
+        config.allowUnfreePredicate = pkg: lib.getName pkg == "lumo";
       };
-      lumo = pkgs.callPackage ./package.nix { };
+      lumo = desktopPkgs.callPackage ./package.nix { };
+      desktopApp = mkApp lumo;
+      mkApp = package: {
+        type = "app";
+        program = "${package}/bin/${package.meta.mainProgram}";
+        meta.description = package.meta.description;
+      };
+      forCodeSystems = f: lib.genAttrs codeSystems (system: f system nixpkgs.legacyPackages.${system});
+      code = forCodeSystems (_: pkgs: pkgs.callPackage ./code.nix { });
     in
     {
-      packages.${system} = {
-        inherit lumo;
-        default = lumo;
-      };
+      packages = forCodeSystems (
+        system: _:
+        {
+          lumo-code = code.${system};
+        }
+        // lib.optionalAttrs (system == desktopSystem) {
+          inherit lumo;
+          default = lumo;
+        }
+      );
 
-      apps.${system} = {
-        lumo = {
-          type = "app";
-          program = "${lumo}/bin/lumo-desktop";
-          meta.description = "Lumo: your private AI assistant";
+      apps = forCodeSystems (
+        system: _:
+        {
+          lumo-code = mkApp code.${system};
+        }
+        // lib.optionalAttrs (system == desktopSystem) {
+          lumo = desktopApp;
+          default = desktopApp;
+        }
+      );
+
+      overlays.default =
+        final: prev:
+        {
+          lumo = final.callPackage ./package.nix { };
+        }
+        // lib.optionalAttrs (lib.elem prev.stdenv.hostPlatform.system codeSystems) {
+          lumo-code = final.callPackage ./code.nix { };
         };
-        default = {
-          type = "app";
-          program = "${lumo}/bin/lumo-desktop";
-          meta.description = "Lumo: your private AI assistant";
-        };
-      };
 
-      overlays.default = final: _prev: {
-        lumo = final.callPackage ./package.nix { };
-      };
-
-      devShells.${system}.default = pkgs.mkShellNoCC {
-        packages = with pkgs; [
+      devShells.${desktopSystem}.default = desktopPkgs.mkShellNoCC {
+        packages = with desktopPkgs; [
           xvfb-run
           xdotool
           imagemagick
@@ -46,16 +68,35 @@
         ];
       };
 
-      checks.${system} = {
-        package = pkgs.callPackage ./tests/package.nix { inherit lumo; };
-        updater = pkgs.runCommand "lumo-updater-tests" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
-          mkdir -p scripts tests
-          cp ${./scripts/update-lumo.mjs} scripts/update-lumo.mjs
-          cp ${./tests/update-lumo.test.mjs} tests/update-lumo.test.mjs
-          node --test tests/update-lumo.test.mjs
-          touch "$out"
-        '';
-      };
-      formatter.${system} = pkgs.nixfmt;
+      checks = forCodeSystems (
+        system: pkgs:
+        {
+          lumo-code =
+            assert (pkgs.extend self.overlays.default).lumo-code.drvPath == code.${system}.drvPath;
+            pkgs.callPackage ./tests/code.nix {
+              lumo-code = code.${system};
+              lumo = if system == desktopSystem then lumo else null;
+            };
+          updater-code = pkgs.runCommand "lumo-code-updater-tests" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
+            mkdir -p scripts tests
+            cp ${./code.nix} code.nix
+            cp ${./scripts/update-lumo-code.mjs} scripts/update-lumo-code.mjs
+            cp ${./tests/update-lumo-code.test.mjs} tests/update-lumo-code.test.mjs
+            node --test tests/update-lumo-code.test.mjs
+            touch "$out"
+          '';
+        }
+        // lib.optionalAttrs (system == desktopSystem) {
+          package = desktopPkgs.callPackage ./tests/package.nix { inherit lumo; };
+          updater = pkgs.runCommand "lumo-updater-tests" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
+            mkdir -p scripts tests
+            cp ${./scripts/update-lumo.mjs} scripts/update-lumo.mjs
+            cp ${./tests/update-lumo.test.mjs} tests/update-lumo.test.mjs
+            node --test tests/update-lumo.test.mjs
+            touch "$out"
+          '';
+        }
+      );
+      formatter.${desktopSystem} = desktopPkgs.nixfmt;
     };
 }

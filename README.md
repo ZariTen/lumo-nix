@@ -1,15 +1,37 @@
 # Lumo for NixOS
 
-Run [Proton Lumo](https://lumo.proton.me) on **64-bit Intel/AMD Linux**.
+Run [Lumo Desktop](https://lumo.proton.me) on **64-bit Intel/AMD Linux** or
+[Lumo Code](https://github.com/ProtonLumo/lumo-code) on **64-bit Intel/AMD or ARM Linux**.
 Requires Nix with flakes enabled.
 
-## Run
+## Lumo Code
+
+Run it from your project directory without installing:
+
+```sh
+nix run github:ZariTen/lumo-nix#lumo-code
+```
+
+Or install it to your profile:
+
+```sh
+nix profile install github:ZariTen/lumo-nix#lumo-code
+lumo
+```
+
+When both packages are in the same profile, `lumo` runs Lumo Code and
+`lumo-desktop` opens the desktop app. Update Code with `nix profile upgrade lumo-code`,
+not `lumo update`.
+
+## Lumo Desktop
+
+### Run
 
 ```sh
 nix run github:ZariTen/lumo-nix
 ```
 
-## Install
+### Install
 
 For an app-menu shortcut and browser sign-in:
 
@@ -18,15 +40,15 @@ nix profile install github:ZariTen/lumo-nix#lumo
 xdg-mime default lumo.desktop x-scheme-handler/proton-lumo
 ```
 
-Open **Lumo** from your app menu, or run `lumo` in a terminal.
+Open **Lumo** from your app menu, or run `lumo-desktop` in a terminal.
 
-## Update
+### Update
 
 ```sh
 nix profile upgrade lumo
 ```
 
-## Good to know
+### Good to know
 
 - **Quit:** use **Lumo → Quit** or **Ctrl+Q**. Closing the window keeps it in the tray.
 - **Shell access:** add a folder under **Settings → Connectors → Filesystem**, then enable **Shell**. Keep approvals on **Ask**; shell commands are not sandboxed.
