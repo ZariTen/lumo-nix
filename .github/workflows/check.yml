@@ -16,16 +16,15 @@ concurrency:
 jobs:
   package:
     name: Build and check
-    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-        with:
-          nix_path: nixpkgs=channel:nixos-unstable
-      - name: Check flake
-        run: nix flake check --print-build-logs
-      - name: Build Lumo
-        run: nix build .#lumo --print-build-logs
+      - name: Build and test native packages
+        run: nix flake check --no-update-lock-file --print-build-logs

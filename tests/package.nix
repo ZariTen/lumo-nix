@@ -17,6 +17,7 @@ runCommand "lumo-package-test"
   ''
     test -x ${lumo}/bin/lumo-desktop
     test -L ${lumo}/bin/lumo
+    test ${lumo}/bin/lumo -ef ${lumo}/bin/lumo-desktop
     test -f ${lumo}/share/icons/hicolor/32x32/apps/lumo-desktop.png
     test -f ${lumo}/share/icons/hicolor/128x128/apps/lumo-desktop.png
     test -f ${lumo}/share/icons/hicolor/256x256/apps/lumo-desktop.png
@@ -29,8 +30,7 @@ runCommand "lumo-package-test"
     test -x "$binary"
     test -x "$(patchelf --print-interpreter "$binary")"
     ldd "$binary" > dependencies.txt
-    echo 'PASS: desktop integration, icons, interpreter and ELF dependencies'
-    if grep -q 'not found' dependencies.txt; then
+    if grep 'not found' dependencies.txt >&2; then
       echo 'Unresolved runtime library' >&2
       exit 1
     fi

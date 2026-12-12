@@ -11,6 +11,8 @@ const source = await readFile(new URL('../code.nix', import.meta.url), 'utf8');
 const current = source.match(/^  version = "([^"]+)";$/m)[1];
 const next = current.replace(/\d+$/, patch => String(BigInt(patch) + 1n));
 const assets = ['lumo-x86_64-unknown-linux-musl.tar.gz', 'lumo-aarch64-unknown-linux-musl.tar.gz'];
+const pinned = Array.from(source.matchAll(/target = "([^"]+)";\s+hash = "sha256-([^"]+)";/g),
+  ([, target, hash]) => `${Buffer.from(hash, 'base64').toString('hex')}  lumo-${target}.tar.gz`);
 const digests = assets.map(asset => createHash('sha256').update(asset).digest());
 const entries = assets.map((asset, i) => `${digests[i].toString('hex')}  ${asset}`);
 const sri = digests.map(digest => `sha256-${digest.toString('base64')}`);
@@ -56,9 +58,15 @@ test('writes only the version and both verified hashes, fetched from versioned P
   assert.equal(await readFile(options.outputPath, 'utf8'), `changed=true\nversion=${next}\n`);
 });
 
+test('rejects a changed checksum for a previously pinned release', async t => {
+  const options = await fixture(t, signed(current));
+  await assert.rejects(updateLumoCode(options), /checksum mismatch/);
+  await assertUnchanged(options);
+});
+
 for (const version of [current, '0.0.0']) {
   test(`skips archive downloads for current or older version ${version}`, async t => {
-    const options = await fixture(t, signed(version));
+    const options = await fixture(t, signed(version, version === current ? pinned : entries));
     assert.deepEqual(await updateLumoCode(options), { changed: false, version: current });
     assert.equal(await readFile(options.packagePath, 'utf8'), source);
     assert.equal(await readFile(options.outputPath, 'utf8'), `changed=false\nversion=${current}\n`);

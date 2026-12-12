@@ -15,7 +15,7 @@ nix run github:ZariTen/lumo-nix#lumo-code
 Or install it to your profile:
 
 ```sh
-nix profile install github:ZariTen/lumo-nix#lumo-code
+nix profile add github:ZariTen/lumo-nix#lumo-code
 lumo
 ```
 
@@ -36,7 +36,7 @@ nix run github:ZariTen/lumo-nix
 For an app-menu shortcut and browser sign-in:
 
 ```sh
-nix profile install github:ZariTen/lumo-nix#lumo
+nix profile add github:ZariTen/lumo-nix#lumo
 xdg-mime default lumo.desktop x-scheme-handler/proton-lumo
 ```
 

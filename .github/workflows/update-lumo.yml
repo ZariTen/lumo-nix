@@ -9,6 +9,7 @@ on:
     paths:
       - .github/workflows/update-lumo.yml
       - scripts/update-lumo.mjs
+      - tests/update-lumo.test.mjs
 
 permissions:
   contents: read
@@ -18,9 +19,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  update:
+  prepare:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      changed: ${{ steps.update.outputs.changed }}
+      version: ${{ steps.update.outputs.version }}
+      package: ${{ steps.package.outputs.encoded }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - name: Test updater
+        run: nix build .#checks.x86_64-linux.updater --no-link --print-build-logs
+      - name: Check Proton release feed and verify the signed Debian package
+        id: update
+        run: nix shell --inputs-from . nixpkgs#nodejs nixpkgs#minisign --command node scripts/update-lumo.mjs
+      - name: Build and check new release
+        if: steps.update.outputs.changed == 'true'
+        run: nix flake check --no-update-lock-file --print-build-logs
+      - name: Export the exact updated package file
+        id: package
+        if: steps.update.outputs.changed == 'true'
+        run: printf 'encoded=%s\n' "$(base64 -w0 package.nix)" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: prepare
+    if: needs.prepare.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: write
       pull-requests: write
@@ -28,22 +58,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-          persist-credentials: true
-      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-        with:
-          nix_path: nixpkgs=channel:nixos-unstable
-      - name: Test updater
-        run: nix build .#checks.x86_64-linux.updater --print-build-logs
-      - name: Check Proton release feed
-        id: update
-        run: nix shell --inputs-from . nixpkgs#nodejs --command node scripts/update-lumo.mjs
-      - name: Build and check new release
-        if: steps.update.outputs.changed == 'true'
+          persist-credentials: false
+      - name: Apply the tested package file
+        env:
+          PACKAGE: ${{ needs.prepare.outputs.package }}
+          TESTED_REVISION: ${{ github.sha }}
         run: |
-          nix build .#lumo --print-build-logs
-          nix flake check --print-build-logs
+          if [ "$(git rev-parse HEAD)" != "$TESTED_REVISION" ]; then
+            echo 'main changed during verification; rerun against the new revision.' >&2
+            exit 1
+          fi
+          test -n "$PACKAGE"
+          printf '%s' "$PACKAGE" | base64 --decode > package.nix
       - name: Open update pull request
-        if: steps.update.outputs.changed == 'true'
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
           token: ${{ github.token }}
@@ -53,14 +80,14 @@ jobs:
           add-paths: package.nix
           author: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
           committer: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
-          commit-message: 'chore: update Lumo to ${{ steps.update.outputs.version }}'
-          title: 'chore: update Lumo to ${{ steps.update.outputs.version }}'
+          commit-message: 'chore: update Lumo to ${{ needs.prepare.outputs.version }}'
+          title: 'chore: update Lumo to ${{ needs.prepare.outputs.version }}'
           body: |
             New stable Lumo release detected in Proton's official update feed.
 
             - Updates only the Lumo version and SHA-256 in `package.nix`.
-            - Downloads from the canonical Proton Debian URL.
-            - `nix build .#lumo` and `nix flake check` passed before this PR was created.
+            - Verified the Debian archive and signed filename against Proton's pinned key.
+            - `nix flake check` built and tested the package before this PR was created.
 
             Review and merge to publish. This workflow does not auto-merge.
             Because this PR uses `GITHUB_TOKEN`, GitHub may suppress separate PR

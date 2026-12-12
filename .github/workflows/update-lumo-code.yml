@@ -34,7 +34,7 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       - name: Test updater
-        run: nix build .#checks.x86_64-linux.updater-code --print-build-logs
+        run: nix build .#checks.x86_64-linux.updater-code --no-link --print-build-logs
       - name: Verify Proton release manifest and Linux archives
         id: update
         run: nix shell --inputs-from . nixpkgs#nodejs --command node scripts/update-lumo-code.mjs
@@ -63,7 +63,7 @@ jobs:
         run: |
           test -n "$PACKAGE"
           printf '%s' "$PACKAGE" | base64 --decode > code.nix
-          nix flake check --print-build-logs
+          nix flake check --no-update-lock-file --print-build-logs
 
   publish:
     needs: [prepare, verify]

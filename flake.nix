@@ -12,50 +12,54 @@
         "x86_64-linux"
         "aarch64-linux"
       ];
-      desktopPkgs = import nixpkgs {
-        system = desktopSystem;
-        # Permission applies only to this binary, not all unfree software.
-        config.allowUnfreePredicate = pkg: lib.getName pkg == "lumo";
-      };
-      lumo = desktopPkgs.callPackage ./package.nix { };
-      desktopApp = mkApp lumo;
-      mkApp = package: {
+      pkgsFor = lib.genAttrs codeSystems (
+        system:
+        import nixpkgs {
+          inherit system;
+          overlays = [ self.overlays.default ];
+          config.allowUnfreePredicate = pkg: lib.getName pkg == "lumo";
+        }
+      );
+      desktopPkgs = pkgsFor.${desktopSystem};
+      mkApp = _: package: {
         type = "app";
-        program = "${package}/bin/${package.meta.mainProgram}";
+        program = lib.getExe package;
         meta.description = package.meta.description;
       };
-      forCodeSystems = f: lib.genAttrs codeSystems (system: f system nixpkgs.legacyPackages.${system});
-      code = forCodeSystems (_: pkgs: pkgs.callPackage ./code.nix { });
+      updaterTest =
+        pkgs: name: package:
+        pkgs.runCommand "${name}-updater-tests" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
+          mkdir -p scripts tests
+          cp ${package} ${baseNameOf package}
+          cp ${./scripts + "/update-${name}.mjs"} scripts/update-${name}.mjs
+          cp ${./tests + "/update-${name}.test.mjs"} tests/update-${name}.test.mjs
+          node --test tests/update-${name}.test.mjs
+          touch "$out"
+        '';
     in
     {
-      packages = forCodeSystems (
-        system: _:
+      packages = lib.mapAttrs (
+        system: pkgs:
         {
-          lumo-code = code.${system};
+          inherit (pkgs) lumo-code;
         }
         // lib.optionalAttrs (system == desktopSystem) {
-          inherit lumo;
-          default = lumo;
+          inherit (pkgs) lumo;
+          default = pkgs.lumo;
         }
-      );
+      ) pkgsFor;
 
-      apps = forCodeSystems (
-        system: _:
-        {
-          lumo-code = mkApp code.${system};
-        }
-        // lib.optionalAttrs (system == desktopSystem) {
-          lumo = desktopApp;
-          default = desktopApp;
-        }
-      );
+      apps = lib.mapAttrs (_: lib.mapAttrs mkApp) self.packages;
 
       overlays.default =
         final: prev:
-        {
+        let
+          system = prev.stdenv.hostPlatform.system;
+        in
+        lib.optionalAttrs (system == desktopSystem) {
           lumo = final.callPackage ./package.nix { };
         }
-        // lib.optionalAttrs (lib.elem prev.stdenv.hostPlatform.system codeSystems) {
+        // lib.optionalAttrs (lib.elem system codeSystems) {
           lumo-code = final.callPackage ./code.nix { };
         };
 
@@ -68,35 +72,22 @@
         ];
       };
 
-      checks = forCodeSystems (
+      checks = lib.mapAttrs (
         system: pkgs:
+        assert (self.overlays.default pkgs pkgs ? lumo) == (system == desktopSystem);
         {
           lumo-code =
-            assert (pkgs.extend self.overlays.default).lumo-code.drvPath == code.${system}.drvPath;
+            assert pkgs.lumo-code.drvPath == (pkgs.callPackage ./code.nix { }).drvPath;
             pkgs.callPackage ./tests/code.nix {
-              lumo-code = code.${system};
-              lumo = if system == desktopSystem then lumo else null;
+              lumo = if system == desktopSystem then pkgs.lumo else null;
             };
-          updater-code = pkgs.runCommand "lumo-code-updater-tests" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
-            mkdir -p scripts tests
-            cp ${./code.nix} code.nix
-            cp ${./scripts/update-lumo-code.mjs} scripts/update-lumo-code.mjs
-            cp ${./tests/update-lumo-code.test.mjs} tests/update-lumo-code.test.mjs
-            node --test tests/update-lumo-code.test.mjs
-            touch "$out"
-          '';
+          updater-code = updaterTest pkgs "lumo-code" ./code.nix;
         }
         // lib.optionalAttrs (system == desktopSystem) {
-          package = desktopPkgs.callPackage ./tests/package.nix { inherit lumo; };
-          updater = pkgs.runCommand "lumo-updater-tests" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
-            mkdir -p scripts tests
-            cp ${./scripts/update-lumo.mjs} scripts/update-lumo.mjs
-            cp ${./tests/update-lumo.test.mjs} tests/update-lumo.test.mjs
-            node --test tests/update-lumo.test.mjs
-            touch "$out"
-          '';
+          package = pkgs.callPackage ./tests/package.nix { };
+          updater = updaterTest pkgs "lumo" ./package.nix;
         }
-      );
+      ) pkgsFor;
       formatter.${desktopSystem} = desktopPkgs.nixfmt;
     };
 }

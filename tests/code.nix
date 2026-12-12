@@ -1,4 +1,5 @@
 {
+  lib,
   runCommand,
   buildEnv,
   lumo-code,
@@ -17,16 +18,13 @@ in
 runCommand "lumo-code-test" { } ''
   export HOME="$TMPDIR/home"
   mkdir -p "$HOME"
-  test "$(${lumo-code}/bin/lumo --version)" = "lumo ${lumo-code.version}"
-  ${lumo-code}/bin/lumo --help | grep -F 'Lumo Code:'
-  ${
-    if lumo == null then
-      ""
-    else
-      ''
-        test -x ${combined}/bin/lumo-desktop
-        test "$(readlink -f ${combined}/bin/lumo)" = "$(readlink -f ${lumo-code}/bin/lumo)"
-      ''
-  }
+  version="$(${lumo-code}/bin/lumo --version)"
+  test "$version" = "lumo ${lumo-code.version}"
+  ${lumo-code}/bin/lumo --help > help.txt
+  grep -F 'Usage: lumo' help.txt
+  ${lib.optionalString (lumo != null) ''
+    test ${combined}/bin/lumo-desktop -ef ${lumo}/bin/lumo-desktop
+    test ${combined}/bin/lumo -ef ${lumo-code}/bin/lumo
+  ''}
   touch "$out"
 ''

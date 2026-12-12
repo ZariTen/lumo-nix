@@ -80,6 +80,13 @@ export async function updateLumoCode({
   }
 
   const { version, hashes } = readSignedRelease(await fetchRelease(), publicKey);
+  let updated = source.replace(versionPin, `  version = "${version}";`);
+  for (const { pin, asset } of pins) {
+    updated = updated.replace(pin, (_, prefix, suffix) => `${prefix}${hashes.get(asset)}${suffix}`);
+  }
+  if (version === current && updated !== source) {
+    throw new Error(`Lumo Code ${version} checksum mismatch: review the signed release before changing pinned hashes`);
+  }
   const currentParts = current.split('.').map(BigInt);
   const firstDifference = version.split('.').map((part, i) => BigInt(part) - currentParts[i])
     .find(difference => difference !== 0n);
@@ -90,10 +97,6 @@ export async function updateLumoCode({
   }
 
   await Promise.all(pins.map(({ asset }) => prefetch(`${releases}/${version}/${asset}`, hashes.get(asset))));
-  let updated = source.replace(versionPin, `  version = "${version}";`);
-  for (const { pin, asset } of pins) {
-    updated = updated.replace(pin, (_, prefix, suffix) => `${prefix}${hashes.get(asset)}${suffix}`);
-  }
   await writeFile(packagePath, updated);
   if (outputPath) await appendFile(outputPath, `changed=true\nversion=${version}\n`);
   log(`Updated Lumo Code to ${version}`);
