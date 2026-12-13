@@ -10,18 +10,18 @@ let
   releases = {
     x86_64-linux = {
       target = "x86_64-unknown-linux-musl";
-      hash = "sha256-3Mu5rYiSqRo+1teFyefbbhzzQkUVnBTOjNRj576XBSk=";
+      hash = "sha256-0la2FhVrNyXHExLSddK1TTX/81Wbw9Bua+zCdrqsFSE=";
     };
     aarch64-linux = {
       target = "aarch64-unknown-linux-musl";
-      hash = "sha256-k5wiVDhxPNL0PIPvwXYBVvJJkyBzvQhp0HmIidL5vig=";
+      hash = "sha256-6vdRIjR/T/dpzs7KObzheO7Q0VeudJ1cIpzCIbdfv5A=";
     };
   };
   release = releases.${stdenvNoCC.hostPlatform.system};
 in
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "lumo-code";
-  version = "0.6.5";
+  version = "0.6.6";
   strictDeps = true;
 
   # Public source builds still require Proton's private Rust registry.
