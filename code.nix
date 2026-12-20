@@ -10,11 +10,11 @@ let
   releases = {
     x86_64-linux = {
       target = "x86_64-unknown-linux-musl";
-      hash = "sha256-ysVRjkXSUI8dgIDcSseWCayAGVNfU6mzoPdz7IVRKj8=";
+      hash = "sha256-zQKIMeeNK5t5ifMQeP5DzZoQXCLAWJJmvM8a/MwCukU=";
     };
     aarch64-linux = {
       target = "aarch64-unknown-linux-musl";
-      hash = "sha256-cr4+BfVTj5Zx8KZznoGoQKL/4jH1K3SO7s4naKI64+M=";
+      hash = "sha256-qhIrC3UYDmjznWJLRA6H8gCaSeZ8PAZKQS+lwCzB6sE=";
     };
   };
   release = releases.${stdenvNoCC.hostPlatform.system};
