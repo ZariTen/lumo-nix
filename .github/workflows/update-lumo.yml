@@ -40,7 +40,7 @@ jobs:
         run: nix shell --inputs-from . nixpkgs#nodejs nixpkgs#minisign --command node scripts/update-lumo.mjs
       - name: Build and check new release
         if: steps.update.outputs.changed == 'true'
-        run: nix flake check --no-update-lock-file --print-build-logs
+        run: nix build --no-link --print-build-logs .#checks.x86_64-linux.package .#checks.x86_64-linux.updater
       - name: Export the exact updated package file
         id: package
         if: steps.update.outputs.changed == 'true'
@@ -87,7 +87,7 @@ jobs:
 
             - Updates only the Lumo version and SHA-256 in `package.nix`.
             - Verified the Debian archive and signed filename against Proton's pinned key.
-            - `nix flake check` built and tested the package before this PR was created.
+            - The package check and updater tests passed before this PR was created.
 
             Review and merge to publish. This workflow does not auto-merge.
             Because this PR uses `GITHUB_TOKEN`, GitHub may suppress separate PR

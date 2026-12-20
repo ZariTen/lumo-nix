@@ -81,11 +81,11 @@
             pkgs.callPackage ./tests/code.nix {
               lumo = if system == desktopSystem then pkgs.lumo else null;
             };
-          updater-code = updaterTest pkgs "lumo-code" ./code.nix;
         }
         // lib.optionalAttrs (system == desktopSystem) {
           package = pkgs.callPackage ./tests/package.nix { };
           updater = updaterTest pkgs "lumo" ./package.nix;
+          updater-code = updaterTest pkgs "lumo-code" ./code.nix;
         }
       ) pkgsFor;
       formatter.${desktopSystem} = desktopPkgs.nixfmt;

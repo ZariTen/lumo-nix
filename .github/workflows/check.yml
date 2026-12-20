@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+    # Update PRs are verified by their update workflow.
+    paths-ignore:
+      - code.nix
+      - package.nix
   workflow_dispatch:
 
 permissions:

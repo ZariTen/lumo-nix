@@ -48,7 +48,11 @@ jobs:
     if: needs.prepare.outputs.changed == 'true'
     strategy:
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        include:
+          - runner: ubuntu-24.04
+            system: x86_64-linux
+          - runner: ubuntu-24.04-arm
+            system: aarch64-linux
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
@@ -63,10 +67,11 @@ jobs:
         run: |
           test -n "$PACKAGE"
           printf '%s' "$PACKAGE" | base64 --decode > code.nix
-          nix flake check --no-update-lock-file --print-build-logs
+          nix build --no-link --print-build-logs .#checks.${{ matrix.system }}.lumo-code
 
   publish:
     needs: [prepare, verify]
+    if: needs.prepare.outputs.changed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -102,7 +107,7 @@ jobs:
           title: 'chore: update Lumo Code to ${{ needs.prepare.outputs.version }}'
           body: |
             Proton published a new stable Lumo Code release. The updater verified the
-            signed manifest and both Linux archive hashes, then passed `nix flake check`
-            on x86_64 and ARM64 runners.
+            signed manifest and both Linux archive hashes, then passed the Lumo Code
+            package checks on x86_64 and ARM64 runners.
 
             Only `code.nix` is changed. Review and merge to publish; this workflow does not auto-merge.

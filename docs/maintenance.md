@@ -27,7 +27,8 @@ nix develop --command bash tests/smoke.sh    # Desktop only, x86_64 Linux
 
 The GUI check uses an isolated profile and display. It checks for nonblank content
 and prints the screenshot path; it does not sign in. The **Check** workflow runs
-native flake checks on both x86_64 and ARM64.
+native flake checks on both x86_64 and ARM64. Pull requests that only change
+`package.nix` or `code.nix` skip **Check**; pushes to `main` still run it.
 
 ## Updating Lumo Desktop
 
